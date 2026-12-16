@@ -22,9 +22,6 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Create Capacitor Web App Wrapper
         run: |
           mkdir ibadati-app && cd ibadati-app
