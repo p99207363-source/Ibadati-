@@ -1,0 +1,68 @@
+name: Build Signed APK for Ibadati
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create Capacitor Web App Wrapper
+        run: |
+          mkdir ibadati-app && cd ibadati-app
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          mkdir www
+          echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=ضع_رابط_النشر_هنا"></head><body></body></html>' > www/index.html
+          npx cap init "عبادتي" "com.ibadati.app" --web-dir www
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.ibadati.app",
+            "appName": "عبادتي",
+            "webDir": "www",
+            "server": {
+              "url": "https://remix-studio-9625.ai.studio",
+              "cleartext": true
+            }
+          }
+          EOF
+          npx cap add android
+
+      - name: Generate Signing Keystore
+        run: |
+          cd ibadati-app/android
+          keytool -genkey -v -keystore release-key.keystore -alias ibadati -keyalg RSA -keysize 2048 -validity 10000 -storepass ibadati123456 -keypass ibadati123456 -dname "CN=Moghamarati Apps, OU=Mobile, O=Moghamarati, L=Tanta, ST=Gharbia, C=EG"
+
+      - name: Build and Sign Release APK
+        run: |
+          cd ibadati-app/android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -n 1)/zipalign -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app-aligned.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -n 1)/apksigner sign --ks release-key.keystore --ks-pass pass:ibadati123456 --key-pass pass:ibadati123456 --out app-release-signed.apk app-aligned.apk
+
+      - name: Upload Signed APK and Keystore
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibadati-Signed-APK
+          path: |
+            ibadati-app/android/app-release-signed.apk
+            ibadati-app/android/release-key.keystore
